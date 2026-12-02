@@ -1,0 +1,29 @@
+# Simulation outputs
+build/
+*.vcd
+*.vvp
+*.out
+*.fst
+
+# Vivado generated files
+.Xil/
+*.jou
+*.log
+*.bit
+*.dcp
+*.wdb
+*.xpr
+*.cache/
+*.runs/
+*.sim/
+*.gen/
+*.hw/
+*.ip_user_files/
+*.srcs/
+
+# Local editor settings
+.vscode/
+
+# Operating system files
+Thumbs.db
+.DS_Store
