@@ -1,4 +1,4 @@
-# Member 4 — Seven-Segment Display, Pin Constraints, and FPGA Integration
+# Member 4 — Seven-Segment Display, Pin Constraints, and Complete FPGA Integration
 
 ## 1. Project Overview
 
@@ -21,22 +21,21 @@ The **FPGA-Based Smart Home Energy & Load Management System** (EC5202 – Digita
 6. LED indicator mapping (`LED0`–`LED5`).
 7. Digilent Nexys A7-100T FPGA pin and clock constraints (`constraints/nexys_a7.xdc`).
 8. Complete system verification (`testbench/tb_top.v`).
-9. Hardware demonstration guide (`docs/hardware_demo.md`) and integration documentation (`docs/member4_integration.md`).
+9. Integration documentation (`docs/member4_integration.md`) and hardware demonstration guide (`docs/hardware_demo.md`).
 
 ## 3. Implementation Status & Files
 
-> [!IMPORTANT]
-> **Integration Dependency Status:** As of the latest repository check (`origin/main` at `cb386a2`), Member 2's `rtl/load_controller.v` and `testbench/tb_load_controller.v` have **not** yet been merged into `main`. All independent Member 4 modules, constraints, display tests, and documentation are complete and verified. Top-level integration (`rtl/top.v`) and full-system simulation (`testbench/tb_top.v`) are **blocked/pending** until `rtl/load_controller.v` is available on `main`.
+All Member 4 RTL, constraints, testbenches, and documentation files are **complete and verified** in Icarus Verilog 12.0 after merging Member 2's `rtl/load_controller.v` from `main`. Final Vivado synthesis, static timing analysis, bitstream generation, and physical board testing remain pending in the university laboratory.
 
 | File | Purpose | Status |
 |---|---|---|
 | `rtl/seven_segment.v` | 8-digit multiplexed seven-segment driver with double-dabble BCD conversion | **Completed** |
-| `testbench/tb_seven_segment.v` | Self-checking testbench covering `SCAN_CYCLES=4` and `SCAN_CYCLES=1` | **Completed (24/24 passed)** |
-| `constraints/nexys_a7.xdc` | Official Nexys A7-100T pin and 100 MHz clock constraints (31 I/Os) | **Completed (script-validated; Vivado check pending)** |
-| `docs/member4_integration.md` | Member 4 technical documentation and test summary | **Completed (integration results pending)** |
+| `rtl/top.v` | Top-level integration of all 4 members' RTL modules (`top`) | **Completed** |
+| `constraints/nexys_a7.xdc` | Official Nexys A7-100T pin and 100 MHz clock constraints (31 I/Os) | **Completed (verified against official Master XDC & `top.v`)** |
+| `testbench/tb_seven_segment.v` | Self-checking display testbench (`SCAN_CYCLES=4` and `SCAN_CYCLES=1`) | **Completed (24/24 passed)** |
+| `testbench/tb_top.v` | Self-checking full-system integration testbench | **Completed (49/49 functional, 640/640 safety passed)** |
+| `docs/member4_integration.md` | Member 4 technical documentation and simulation results | **Completed** |
 | `docs/hardware_demo.md` | Vivado laboratory setup and Nexys A7-100T demonstration guide | **Completed (lab checks pending)** |
-| `rtl/top.v` | Top-level integration module | **Blocked — waiting for `rtl/load_controller.v`** |
-| `testbench/tb_top.v` | Full-system integration testbench | **Blocked — waiting for `rtl/load_controller.v`** |
 
 ---
 
@@ -91,12 +90,9 @@ Only one digit is enabled at a time, cycling `AN0` -> `AN1` -> ... -> `AN7` -> `
 
 ---
 
-## 5. Planned Top-Level Integration Architecture (`rtl/top.v` — Pending Member 2)
+## 5. Top-Level Integration Architecture (`rtl/top.v`)
 
-> [!NOTE]
-> The design below documents the agreed architecture from `docs/architecture.md` and `docs/module_interfaces.md`. Implementation in `rtl/top.v` awaits `rtl/load_controller.v` on `main`.
-
-### Agreed Public Interface
+### Public Interface & Hardware Timing Defaults
 
 ```verilog
 module top #(
@@ -115,19 +111,21 @@ module top #(
 );
 ```
 
-### Signal Flow and Module Connections
+### Signal Flow & Instantiated Modules
 
-1. **`input_filter` (Member 3):** Synchronizes `btnC` -> `reset` (2-FF synchronizer) and synchronizes/debounces `sw[6:0]` -> `switches_clean[6:0]` (`DEBOUNCE_CYCLES` forwarded). Distributes `reset` to all sequential modules.
-2. **`power_logic` (Member 1):** Takes `switches_clean[3:0]` (`requests`) and `switches_clean[5:4]` (`limit_sel`), producing `allowed[3:0]` and `overload`.
-3. **`load_controller` (Member 2 — Pending):** Takes `clk`, `reset`, `switches_clean[3:0]`, `allowed[3:0]`, and `overload` (`RESTORE_CYCLES` forwarded), producing `active[3:0]` and `restoring`.
-4. **Actual Supplied Power (`power_calc` — Member 1):** A separate `power_calc` instance takes `loads = active[3:0]` (never `requests` or `allowed`) and outputs `supplied_watts[10:0]`. This guarantees that during delayed restoration, both the display and energy meter reflect only appliances that are actually powered on.
-5. **`clock_enable` (Member 3):** Generates single-cycle `tick_1s` every `CLK_HZ` cycles.
-6. **`energy_meter` (Member 3):** Accumulates `supplied_watts` on each `tick_1s` into `energy_ws[26:0]` (saturating at `99,999,999 Ws`).
+All submodules are connected using explicit named port connections and receive the synchronized active-high `reset` from `u_input_filter`:
+
+1. **`u_input_filter` (`input_filter`, Member 3):** Synchronizes `btnC` -> `reset` (2-FF synchronizer) and synchronizes/debounces `sw[6:0]` -> `switches_clean[6:0]` (`DEBOUNCE_CYCLES` forwarded).
+2. **`u_power_logic` (`power_logic`, Member 1):** Consumes `switches_clean[3:0]` (`requests`) and `switches_clean[5:4]` (`limit_sel`), outputting `requested_watts[10:0]`, `limit_watts[10:0]`, `allowed[3:0]`, `allowed_watts[10:0]`, and `overload`.
+3. **`u_load_controller` (`load_controller`, Member 2):** Consumes `clk`, `reset`, `switches_clean[3:0]`, `allowed[3:0]`, and `overload` (`RESTORE_CYCLES` forwarded), producing `active[3:0]` and `restoring`.
+4. **`u_actual_power_calc` (`power_calc`, Member 1):** Separate instance wired to `loads = active[3:0]` (never `requests` or `allowed`) outputting `supplied_watts[10:0]`. This guarantees that during delayed restoration, both the watt display and energy accumulator reflect only appliances that are actually powered on.
+5. **`u_clock_enable` (`clock_enable`, Member 3):** Generates single-cycle `tick_1s` every `CLK_HZ` cycles.
+6. **`u_energy_meter` (`energy_meter`, Member 3):** Accumulates `supplied_watts` on each `tick_1s` into `energy_ws[26:0]` (saturating at `99,999,999 Ws`).
 7. **Power / Energy Display Selection (`SW6`):**
    ```verilog
    assign display_value = switches_clean[6] ? energy_ws : {16'b0, supplied_watts};
    ```
-8. **`seven_segment` (Member 4):** Displays `display_value[26:0]` on `seg[6:0]`, `an[7:0]`, `dp` (`SCAN_CYCLES` forwarded).
+8. **`u_seven_segment` (`seven_segment`, Member 4):** Drives `seg[6:0]`, `an[7:0]`, and `dp` from `display_value[26:0]` (`SCAN_CYCLES` forwarded).
 9. **LED Mapping:**
    - `led[3:0] = active[3:0]` (actual active appliances)
    - `led[4]   = overload` (requested power > selected limit)
@@ -141,7 +139,9 @@ module top #(
 - **Official Source:** `Digilent/digilent-xdc` — `Nexys-A7-100T-Master.xdc`
 - **Clock Constraint:** `PACKAGE_PIN E3`, `IOSTANDARD LVCMOS33`, `create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { clk }];`
 - **Total Mapped I/O Pins:** `31` (`clk`: 1, `sw[6:0]`: 7, `btnC`: 1, `led[5:0]`: 6, `seg[6:0]`: 7, `an[7:0]`: 8, `dp`: 1).
-- **Local Script Validation:** Verified 31 unique `PACKAGE_PIN` values, 31 unique exact case-sensitive port names matching the agreed `top` interface, `LVCMOS33` I/O standard on all pins, and 1 clock constraint.
+- **Verification Summary:**
+  - An independent comparison against the official Digilent `Nexys-A7-100T-Master.xdc` confirmed all 31 `PACKAGE_PIN` assignments and `LVCMOS33` I/O standards are exact.
+  - Automated script validation confirmed 31 unique pins, 31 unique case-sensitive port names matching `rtl/top.v` (`clk`, `sw[6:0]`, `btnC`, `led[5:0]`, `seg[6:0]`, `an[7:0]`, `dp`), and 1 `10.00 ns` clock constraint.
 - **Vivado Verification:** Pending laboratory Vivado run.
 
 ---
@@ -157,6 +157,10 @@ New-Item -ItemType Directory -Force build | Out-Null
 iverilog -g2012 -Wall -s tb_power_logic -o build/tb_power_logic.vvp rtl/power_calc.v rtl/power_logic.v testbench/tb_power_logic.v
 vvp build/tb_power_logic.vvp
 
+# Member 2
+iverilog -g2012 -Wall -s tb_load_controller -o build/tb_load_controller.vvp rtl/power_calc.v rtl/power_logic.v rtl/load_controller.v testbench/tb_load_controller.v
+vvp build/tb_load_controller.vvp
+
 # Member 3
 iverilog -g2012 -Wall -s tb_input_filter -o build/tb_input_filter.vvp rtl/input_filter.v testbench/tb_input_filter.v
 vvp build/tb_input_filter.vvp
@@ -167,33 +171,36 @@ vvp build/tb_clock_enable.vvp
 iverilog -g2012 -Wall -s tb_energy_meter -o build/tb_energy_meter.vvp rtl/energy_meter.v testbench/tb_energy_meter.v
 vvp build/tb_energy_meter.vvp
 
-# Member 4
+# Member 4 (Seven-Segment Display & Complete Integrated System)
 iverilog -g2012 -Wall -s tb_seven_segment -o build/tb_seven_segment.vvp rtl/seven_segment.v testbench/tb_seven_segment.v
 vvp build/tb_seven_segment.vvp
+
+iverilog -g2012 -Wall -s tb_top -o build/tb_top.vvp rtl/power_calc.v rtl/power_logic.v rtl/load_controller.v rtl/input_filter.v rtl/clock_enable.v rtl/energy_meter.v rtl/seven_segment.v rtl/top.v testbench/tb_top.v
+vvp build/tb_top.vvp
 ```
 
-### Actual Observed Test Results (Icarus Verilog 12.0)
+### Actual Observed Regression Results (Icarus Verilog 12.0)
 
-| Testbench | Owner | Passed | Failed | Status |
-|---|---|---:|---:|---|
-| `tb_power_logic` | Member 1 | 64 | 0 | **PASS** |
-| `tb_input_filter` | Member 3 | 18 | 0 | **PASS** |
-| `tb_clock_enable` | Member 3 | 116 | 0 | **PASS** |
-| `tb_energy_meter` | Member 3 | 13 | 0 | **PASS** |
-| `tb_seven_segment` | Member 4 | 24 | 0 | **PASS** |
-| `tb_load_controller` | Member 2 | — | — | **Not Available (missing on `main`)** |
-| `tb_top` | Member 4 | — | — | **Blocked (waiting for `load_controller.v`)** |
+| Testbench | Owner | Scope | Passed | Failed | Status |
+|---|---|---|---:|---:|---|
+| `tb_power_logic` | Member 1 | Exhaustive 16 × 4 allocation & overload | 64 | 0 | **PASS** |
+| `tb_input_filter` | Member 3 | Synchronizers, debounce, glitch rejection, reset | 18 | 0 | **PASS** |
+| `tb_clock_enable` | Member 3 | Divisors 10, 2, 1, reset & pulse width | 116 | 0 | **PASS** |
+| `tb_energy_meter` | Member 3 | Tick gating, wattage accumulation, 99,999,999 cap | 13 | 0 | **PASS** |
+| `tb_load_controller` | Member 2 | FSM shedding, 5-cycle & 1-cycle restore, cancel, safety | 65 ctrl + 61 safety | 0 | **PASS** |
+| `tb_seven_segment` | Member 4 | Double-dabble, leading zeros, `SCAN_CYCLES` 4 & 1, clamp | 24 | 0 | **PASS** |
+| `tb_top` | Member 4 | Full end-to-end system integration & safety invariants | 49 func + 640 safety | 0 | **PASS** |
 
 ### Waveform Verification Status
 
-- `build/seven_segment.vcd` was generated by `vvp build/tb_seven_segment.vvp` (`77,927` bytes) and programmatically inspected (`71` `$var` declarations, `1,521` timestamps from `#0` to `#5110000`).
-- Interactive GTKWave GUI inspection has not been performed in this headless session and remains available locally via `gtkwave build/seven_segment.vcd`.
+- `build/seven_segment.vcd` (`77,927` bytes, `71` `$var` entries, `1,521` timestamps `#0`..`#5110000`) and `build/top.vcd` (`123,688` bytes, `142` `$var` entries, `2,085` timestamps `#0`..`#6397000`) were generated and verified programmatically.
+- Interactive GTKWave GUI inspection remains available locally (`gtkwave build/seven_segment.vcd` and `gtkwave build/top.vcd`).
 
 ---
 
-## 8. Known Limitations & Remaining Dependencies
+## 8. Known Limitations & Remaining Hardware Verification
 
-1. **Blocked Integration Dependency:** `rtl/load_controller.v` and `testbench/tb_load_controller.v` are not yet present on `origin/main`. Once merged by Member 2, Member 4 must merge `main`, implement `rtl/top.v` and `testbench/tb_top.v`, run full-system simulation, and update this document.
-2. **Combinational Double-Dabble Timing:** The 27-stage combinational double-dabble loop is clean and has zero pipeline latency (required for `SCAN_CYCLES = 1` tests), but Vivado static timing analysis at 100 MHz (`10 ns`) must confirm whether setup slack is met on Artix-7 or if a mid-loop pipeline register should be added.
-3. **Reset Button Debouncing:** Per `docs/member3_energy_timing.md`, `btnC` uses a two-flip-flop synchronizer without debounce filtering, so mechanical button bounce can produce multiple reset edges; `sw[6:0]` uses full debounce filtering.
-4. **Hardware Verification Pending:** Vivado synthesis, implementation, timing closure, DRC checks, bitstream generation, and physical testing on the Nexys A7-100T must be performed in the university laboratory.
+1. **Combinational Double-Dabble Timing at 100 MHz (Critical Verification Item):** `rtl/seven_segment.v` computes the 27-bit double-dabble binary-to-BCD conversion combinationally in a single clock cycle so `SCAN_CYCLES = 1` simulation works with zero extra latency. During Vivado laboratory implementation, **Report Timing Summary** must explicitly verify that this combinational path through `clamped_value -> bcd_digits -> next_seg -> seg` meets the `10.00 ns` (`100 MHz`) setup constraint on Artix-7 (`xc7a100tcsg324-1`). If negative slack appears, a single pipeline register stage mid-loop (or sampling `value` every scan period) can be added cleanly.
+2. **Reset Button Debouncing:** Per `docs/member3_energy_timing.md`, `btnC` uses a two-flip-flop synchronizer without debounce filtering, whereas `sw[6:0]` uses full debounce filtering (`10 ms` in hardware).
+3. **One-Cycle Pipeline Alignment:** Debounced switch changes take `DEBOUNCE_CYCLES + 2` clock cycles to reach `switches_clean` (updating `power_logic` and `led[4]` combinationally) and 1 additional clock edge to be sampled by `load_controller` (`active`, `restoring`, `led[3:0]`, `led[5]`).
+4. **Pending Laboratory Verification:** Vivado RTL synthesis, place-and-route implementation, `10.00 ns` timing closure, Design Rule Checks (DRC), bitstream generation (`.bit`), and physical testing on the Digilent Nexys A7-100T remain pending on the university laboratory computer.
