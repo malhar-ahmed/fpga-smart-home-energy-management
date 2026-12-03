@@ -33,8 +33,10 @@ module top #(
     // Actual supplied power calculated strictly from active loads
     wire [10:0] supplied_watts;
 
-    // One-second timing pulse for energy accumulation
+    // One-second timing pulse and accumulated energy (watt-seconds)
     wire tick_1s;
+    wire [26:0] energy_ws;
+    wire [26:0] display_value;
 
     // Synchronize reset button and synchronize/debounce all seven switches
     input_filter #(
@@ -86,10 +88,33 @@ module top #(
         .tick_1s(tick_1s)
     );
 
-    // Intermediate stage: hold board outputs inactive until energy/display/LED stage
-    assign led = 6'b000000;
-    assign seg = 7'b111_1111;
-    assign an  = 8'b1111_1111;
-    assign dp  = 1'b1;
+    // Accumulate estimated energy (Ws) from actual supplied power once per second
+    energy_meter u_energy_meter (
+        .clk(clk),
+        .reset(reset),
+        .tick_1s(tick_1s),
+        .supplied_watts(supplied_watts),
+        .energy_ws(energy_ws)
+    );
+
+    // Select actual supplied power (SW6=0) or accumulated energy (SW6=1)
+    assign display_value = switches_clean[6] ? energy_ws : {16'b0, supplied_watts};
+
+    // Drive eight-digit multiplexed seven-segment display
+    seven_segment #(
+        .SCAN_CYCLES(SCAN_CYCLES)
+    ) u_seven_segment (
+        .clk(clk),
+        .reset(reset),
+        .value(display_value),
+        .seg(seg),
+        .an(an),
+        .dp(dp)
+    );
+
+    // Map actual active appliances, overload, and restoration status to board LEDs
+    assign led[3:0] = active;
+    assign led[4]   = overload;
+    assign led[5]   = restoring;
 
 endmodule
