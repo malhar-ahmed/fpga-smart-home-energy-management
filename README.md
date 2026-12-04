@@ -8,7 +8,7 @@
 - Module: EC5202 - Digital Systems Design with HDL
 - Project: FPGA Mini Project
 - Team Size: 4
-- FPGA Board: Digilent Nexys A7 (Artix-7)
+- FPGA Board: Digilent Nexys A7-100T (Artix-7)
 - Hardware Description Language: Verilog HDL
 
 ## Project Overview
@@ -111,12 +111,12 @@ implementation, timing verification and FPGA programming.
 
 ## Team Responsibilities
 
-| Member | Contribution | Responsibility |
-|---|---|---|
-| Member 1 | 40% | Architecture, power calculation, allocation, overload and core verification |
-| Member 2 | 20% | Load controller FSM and delayed restoration |
-| Member 3 | 20% | Input filtering, timing and energy accumulation |
-| Member 4 | 20% | Display, top-level integration and FPGA implementation |
+| Member | Responsibility |
+|---|---|
+| Member 1 | Architecture, power calculation, allocation, overload and core verification |
+| Member 2 | Load controller FSM and delayed restoration |
+| Member 3 | Input filtering, timing and energy accumulation |
+| Member 4 | Display, top-level integration and FPGA implementation |
 
 ## Core Logic Verification
 
@@ -146,13 +146,18 @@ Test date: 2026-12-02
 - Failed: 0
 - Core implementation commit: fad2239
 
-The complete integrated system and physical FPGA
-implementation have not yet been verified.
+All seven testbenches have been completed, with 1,050 documented passing checks and zero failures.
+
+Vivado synthesis, implementation, timing closure, bitstream generation and physical FPGA testing remain pending.
 
 ## Documentation
 
 - [System Architecture](docs/architecture.md)
 - [Shared Module Interfaces](docs/module_interfaces.md)
+- [Load Controller](docs/member2_controller.md)
+- [Energy and Timing](docs/member3_energy_timing.md)
+- [System Integration](docs/member4_integration.md)
+- [Hardware Demonstration Guide](docs/hardware_demo.md)
 
 ## Project Status
 
@@ -162,12 +167,12 @@ implementation have not yet been verified.
 - [x] Priority-based allocation
 - [x] Overload detection
 - [x] Exhaustive core simulation
-- [ ] Load controller
-- [ ] Input filtering and timing
-- [ ] Energy meter
-- [ ] Seven-segment display
-- [ ] Top-level integration
-- [ ] Complete system simulation
+- [x] Load controller
+- [x] Input filtering and timing
+- [x] Energy meter
+- [x] Seven-segment display
+- [x] Top-level integration
+- [x] Complete system simulation
 - [ ] FPGA synthesis and implementation
 - [ ] Physical hardware demonstration
 - [ ] Final project report
