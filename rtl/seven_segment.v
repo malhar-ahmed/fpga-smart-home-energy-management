@@ -18,33 +18,89 @@ module seven_segment #(
     localparam COUNT_BITS = (SCAN_CYCLES > 1) ? $clog2(SCAN_CYCLES) : 1;
     localparam [COUNT_BITS-1:0] LAST_SCAN_COUNT = SCAN_CYCLES - 1;
 
-    wire [26:0] clamped_value;
+    reg [26:0] binary_snapshot;
+    reg [31:0] bcd_work;
+    reg [31:0] bcd_adjusted;
+    reg [31:0] completed_bcd;
+    reg [4:0] conversion_count;
+    reg conversion_busy;
     reg [31:0] bcd_digits;
     reg [2:0] digit_index;
     reg [COUNT_BITS-1:0] scan_count;
     reg [3:0] active_nibble;
     reg [6:0] next_seg;
 
-    integer bit_idx;
+
     integer digit_idx;
 
     // Decimal point is unused and disabled (active-low)
     assign dp = 1'b1;
 
-    // Saturate values above 99,999,999 deterministically at 99,999,999
-    assign clamped_value = (value > MAX_DISPLAY_VALUE) ? MAX_DISPLAY_VALUE : value;
-
-    // Binary-to-BCD conversion using the double-dabble (shift-and-add-3) algorithm
+    // One Double Dabble correction stage per clock cycle.
     always @(*) begin
-        bcd_digits = 32'd0;
-        for (bit_idx = 26; bit_idx >= 0; bit_idx = bit_idx - 1) begin
-            for (digit_idx = 0; digit_idx < 8; digit_idx = digit_idx + 1) begin
-                if (bcd_digits[digit_idx*4 +: 4] >= 4'd5) begin
-                    bcd_digits[digit_idx*4 +: 4] = bcd_digits[digit_idx*4 +: 4] + 4'd3;
-                end
-            end
-            bcd_digits = {bcd_digits[30:0], clamped_value[bit_idx]};
+        bcd_adjusted = bcd_work;
+
+        for (digit_idx = 0; digit_idx < 8;
+             digit_idx = digit_idx + 1) begin
+
+            if (bcd_work[digit_idx*4 +: 4] >= 4'd5)
+                bcd_adjusted[digit_idx*4 +: 4] =
+                    bcd_work[digit_idx*4 +: 4] + 4'd3;
         end
+    end
+
+    // Capture a stable binary value and convert over 27 cycles.
+    always @(posedge clk) begin
+        if (reset) begin
+            binary_snapshot <= 27'd0;
+            bcd_work <= 32'd0;
+            completed_bcd <= 32'd0;
+            conversion_count <= 5'd0;
+            conversion_busy <= 1'b0;
+        end else if (!conversion_busy) begin
+
+            binary_snapshot <=
+                (value > MAX_DISPLAY_VALUE)
+                ? MAX_DISPLAY_VALUE : value;
+
+            bcd_work <= 32'd0;
+            conversion_count <= 5'd0;
+            conversion_busy <= 1'b1;
+
+        end else begin
+
+            bcd_work <= {
+                bcd_adjusted[30:0],
+                binary_snapshot[26]
+            };
+
+            binary_snapshot <= {
+                binary_snapshot[25:0], 1'b0
+            };
+
+            if (conversion_count == 5'd26) begin
+
+                completed_bcd <= {
+                    bcd_adjusted[30:0],
+                    binary_snapshot[26]
+                };
+
+                conversion_busy <= 1'b0;
+
+            end else begin
+                conversion_count <= conversion_count + 5'd1;
+            end
+        end
+    end
+
+    // Update the displayed value only between complete scan frames.
+    // This prevents mixing digits from different converted values.
+    always @(posedge clk) begin
+        if (reset)
+            bcd_digits <= 32'd0;
+        else if (digit_index == 3'd7 &&
+                 scan_count == LAST_SCAN_COUNT)
+            bcd_digits <= completed_bcd;
     end
 
     // Select the BCD nibble corresponding to the active digit (0 = rightmost, 7 = leftmost)

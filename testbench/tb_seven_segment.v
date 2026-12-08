@@ -104,6 +104,10 @@ module tb_seven_segment;
             local_fail = 0;
             value = test_val;
 
+            // Allow the current conversion and the next conversion
+            // to complete, then allow the scan-frame update.
+            repeat (96) @(negedge clk);
+
             for (d = 0; d < 8; d = d + 1) begin
                 exp_an = ~(8'b0000_0001 << d);
                 exp_digit = decimal_digit_at(expected_num, d);
@@ -147,6 +151,10 @@ module tb_seven_segment;
         begin
             local_fail = 0;
             value = test_val;
+
+            // Allow the current conversion and the next conversion
+            // to complete, then allow the scan-frame update.
+            repeat (96) @(negedge clk);
 
             for (d = 0; d < 8; d = d + 1) begin
                 exp_an = ~(8'b0000_0001 << d);

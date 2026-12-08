@@ -98,8 +98,8 @@ SW6 = 1 displays estimated accumulated energy in watt-seconds.
 - Git and GitHub
 - AMD Vivado for final FPGA implementation
 
-Vivado is required only for final synthesis,
-implementation, timing verification and FPGA programming.
+Vivado is used for XSim simulation, synthesis,
+implementation, timing verification, bitstream generation and FPGA programming.
 
 ## Repository Structure
 
@@ -146,9 +146,9 @@ Test date: 2026-12-02
 - Failed: 0
 - Core implementation commit: fad2239
 
-All seven testbenches have been completed, with 1,050 documented passing checks and zero failures.
+All seven testbenches have been verified using Icarus Verilog and Vivado XSim. Each simulator completed 4,810 passing checks with zero failures.
 
-Vivado synthesis, implementation, timing closure, bitstream generation and physical FPGA testing remain pending.
+Vivado synthesis, implementation, 100 MHz timing closure, bitstream generation and physical FPGA programming have been completed successfully. Physical functionality testing has been completed according to the project team's confirmation.
 
 ## Documentation
 
@@ -173,7 +173,118 @@ Vivado synthesis, implementation, timing closure, bitstream generation and physi
 - [x] Seven-segment display
 - [x] Top-level integration
 - [x] Complete system simulation
-- [ ] FPGA synthesis and implementation
-- [ ] Physical hardware demonstration
+- [x] FPGA synthesis and implementation
+- [x] Physical hardware testing (team-confirmed)
 - [ ] Final project report
+
+
+## Final FPGA Implementation Results
+
+Verification date: 2026-12-08
+
+| Metric | Result |
+|---|---|
+| FPGA board | Digilent Nexys A7-100T |
+| Target device | xc7a100tcsg324-1 |
+| Vivado version | 2026.2 |
+| Operating frequency | 100 MHz |
+| Clock period | 10 ns |
+| Icarus Verilog checks | 4810 passed, 0 failed |
+| Vivado XSim checks | 4810 passed, 0 failed |
+| Physical pin mappings | 31/31 verified |
+| Original setup slack | -10.776 ns |
+| Final setup slack | +0.953 ns |
+| Timing improvement | 11.729 ns |
+| Final hold slack | +0.122 ns |
+| Total negative setup slack | 0 ns |
+| Total negative hold slack | 0 ns |
+| LUT utilization | 219 / 63400 |
+| Flip-flop utilization | 308 / 126800 |
+| Final DRC violations | 0 |
+| Bitstream generation | Successful |
+| JTAG programming | Successful |
+| Physical functionality | Team-confirmed |
+
+The simulation check totals include repeated safety assertions.
+They do not represent 4810 independent test scenarios.
+
+## Timing Optimization
+
+The original seven-segment display used a combinational
+binary-to-BCD conversion circuit that created a long
+critical timing path.
+
+The optimized implementation uses sequential double-dabble
+conversion with registered intermediate results.
+
+The completed display value is published at the display
+frame boundary to maintain consistent digit presentation.
+
+This optimization achieved timing closure at 100 MHz
+without changing the external module interface.
+
+## Hardware Configuration
+
+- Configuration voltage: 3.3 V
+- CFGBVS: VCCO
+- Switch debounce duration: 10 ms
+- Load restoration delay: 2 seconds
+- Energy accumulation interval: 1 second
+- Seven-segment digit scan interval: 1 ms
+
+## Build and Implementation (Windows PowerShell)
+
+Run from the repository root.
+
+```powershell
+$Vivado = "D:\AMD_FPGA\2026.2\Vivado\bin\vivado.bat"
+
+New-Item -ItemType Directory -Force build/vivado | Out-Null
+
+& $Vivado -mode batch -source scripts/verify_fpga.tcl
+```
+
+Adjust the Vivado installation path for the local computer.
+
+Inspect the generated timing, utilization, methodology
+and DRC reports before generating a bitstream.
+
+## Project Limitations
+
+- Appliances are represented using switches and LEDs.
+- Power ratings are predefined demonstration values.
+- Energy consumption is estimated rather than measured.
+- No external electrical appliances or sensors are connected.
+- JTAG programming is volatile and must be repeated after power loss.
+- Physical functionality results are based on team confirmation.
+
+
+## Complete FPGA Deployment
+
+Run the following commands in Windows PowerShell from
+the repository root. Adjust the Vivado installation
+path for your computer.
+
+```powershell
+$Vivado = "D:\AMD_FPGA\2026.2\Vivado\bin\vivado.bat"
+
+# Step 1: Synthesis and implementation
+& $Vivado -mode batch -source scripts/verify_fpga.tcl
+
+# Step 2: Generate the verified bitstream
+& $Vivado -mode batch -source scripts/generate_bitstream.tcl
+
+# Step 3: Program the connected Nexys A7-100T
+& $Vivado -mode batch -source scripts/program_fpga.tcl
+```
+
+Check the exit code and verification reports after each
+stage before proceeding to the next stage.
+
+The final bitstream is generated at:
+
+    build/final_bitstream/smart_home_energy.bit
+
+Generated files are excluded from Git. Each developer
+can reproduce them using the supplied Tcl scripts.
 
