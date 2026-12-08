@@ -2,9 +2,9 @@
 
 module tb_top;
 
-    localparam integer CLK_HZ          = 40;
+    localparam integer CLK_HZ          = 400;
     localparam integer DEBOUNCE_CYCLES = 4;
-    localparam integer RESTORE_CYCLES  = 20;
+    localparam integer RESTORE_CYCLES  = 200;
     localparam integer SCAN_CYCLES     = 1;
 
     localparam [1:0] LIMIT_300W  = 2'b00;
@@ -154,6 +154,10 @@ module tb_top;
             bad_scan = 0;
             decoded_total = 0;
             place_mult = 1;
+
+            // Allow sequential BCD conversion and scan-frame publication.
+            repeat (72) @(posedge clk);
+            #2;
 
             // Align to AN0 (rightmost digit)
             timeout = 0;
@@ -346,7 +350,7 @@ module tb_top;
 
         // Verify energy accumulation during pending restoration (300 W -> 1200 W):
         // Align right after a tick_1s so the next tick occurs while restoration is pending,
-        // wait: DEBOUNCE_CYCLES+3 = 7, RESTORE_CYCLES = 20, CLK_HZ = 40;
+        // wait: DEBOUNCE_CYCLES+3 = 7, RESTORE_CYCLES = 200, CLK_HZ = 400;
         // Let's wait until 15 cycles before next tick_1s so tick fires mid-restoration!
         while (dut.u_clock_enable.count !== (CLK_HZ - 15)) @(posedge clk);
         apply_switches({1'b0, LIMIT_1200W, 4'b1111}); // takes 7 cycles -> count at CLK_HZ-8, restoring=1
